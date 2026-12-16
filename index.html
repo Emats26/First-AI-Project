@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quiet Fidget</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #141820;
+      color: #e0e5ed;
+      font-family: system-ui, sans-serif;
+    }
+    main { padding: 32px; text-align: center; }
+    h1 { font-size: 26px; font-weight: 500; }
+    p { color: #a4adbd; font-size: 15px; }
+    .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: min(420px, 80vw); margin: 28px auto; }
+    .box {
+      width: 100%;
+      aspect-ratio: 1;
+      margin: 0;
+      border: 1px solid #424e60;
+      border-radius: 20px;
+      background: #252e3d;
+      color: #e0e5ed;
+      font: 52px system-ui, sans-serif;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 80ms ease, color 80ms ease;
+    }
+    .box.lit { background: var(--flash); color: #182a26; transition: none; }
+    .box:focus-visible { outline: 3px solid #c0cfe8; outline-offset: 5px; }
+    .activities { display: flex; align-items: center; justify-content: center; gap: 48px; flex-wrap: wrap; }
+    .spinner-area { padding: 24px; }
+    .spinner {
+      position: relative;
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      border: 8px solid #424e60;
+      background: conic-gradient(#9bbfb5 0deg 60deg, #252e3d 60deg 120deg, #a9b9cc 120deg 180deg, #252e3d 180deg 240deg, #c2afca 240deg 300deg, #252e3d 300deg);
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .spinner::after {
+      content: '';
+      position: absolute;
+      inset: 78px;
+      border-radius: 50%;
+      background: #141820;
+      border: 3px solid #677487;
+    }
+    .spinner.dragging { cursor: grabbing; }
+    .spinner-controls { display: flex; justify-content: center; gap: 12px; margin-top: 20px; }
+    .spinner-controls button {
+      padding: 10px 24px;
+      border: 1px solid #526176;
+      border-radius: 10px;
+      background: #252e3d;
+      color: #e0e5ed;
+      font: inherit;
+      cursor: pointer;
+    }
+    .spinner-controls button:hover { background: #354257; }
+    .spinner-controls button:active { background: #465870; }
+    .spinner-controls button:focus-visible { outline: 3px solid #c0cfe8; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Quiet Fidget</h1>
+    <p>A small moment for busy hands.</p>
+    <div class="activities">
+    <div class="pad" aria-label="Fidget number pad">
+      <button class="box" type="button" aria-label="Seven" style="--flash: #a9b9cc">&#19971;</button>
+      <button class="box" type="button" aria-label="Eight" style="--flash: #b4b3ce">&#20843;</button>
+      <button class="box" type="button" aria-label="Nine" style="--flash: #c2afca">&#20061;</button>
+      <button class="box" type="button" aria-label="Four" style="--flash: #a2c1c5">&#22235;</button>
+      <button class="box" type="button" aria-label="Five" style="--flash: #adc3b6">&#20116;</button>
+      <button class="box" type="button" aria-label="Six" style="--flash: #c3c4ac">&#20845;</button>
+      <button class="box" type="button" aria-label="One" style="--flash: #9bbfb5">&#19968;</button>
+      <button class="box" type="button" aria-label="Two" style="--flash: #c7b9a6">&#20108;</button>
+      <button class="box" type="button" aria-label="Three" style="--flash: #c9afb3">&#19977;</button>
+    </div>
+    <section class="spinner-area" aria-label="Spinner">
+      <div class="spinner" id="spinner" role="img" aria-label="Draggable fidget spinner" aria-describedby="spinner-help"></div>
+      <p id="spinner-help">Drag around the rim, then release.</p>
+      <div class="spinner-controls">
+        <button id="spin-button" type="button">Spin</button>
+        <button id="stop-button" type="button">Stop</button>
+      </div>
+    </section>
+    </div>
+    <p>Hold a box or its number pad key (1-9) to keep it lit.</p>
+    <p>Click this page first to use the keyboard.</p>
+  </main>
+  <script>
+    const boxes = document.querySelectorAll('.box');
+    const numberOrder = [7, 8, 9, 4, 5, 6, 1, 2, 3];
+    const boxesByCode = new Map();
+    const heldKeys = new Set();
+    const heldPointers = new Map();
+
+    // Keep a box lit while either the keyboard or a pointer is holding it.
+    function updateBox(box) {
+      const keyHeld = heldKeys.has(box.dataset.code);
+      const pointerHeld = [...heldPointers.values()].includes(box);
+      box.classList.toggle('lit', keyHeld || pointerHeld);
+    }
+
+    boxes.forEach((box, index) => {
+      box.dataset.code = 'Numpad' + numberOrder[index];
+      boxesByCode.set(box.dataset.code, box);
+
+      box.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        box.setPointerCapture(event.pointerId);
+        heldPointers.set(event.pointerId, box);
+        updateBox(box);
+      });
+
+      function releasePointer(event) {
+        heldPointers.delete(event.pointerId);
+        updateBox(box);
+      }
+
+      box.addEventListener('pointerup', releasePointer);
+      box.addEventListener('pointercancel', releasePointer);
+      box.addEventListener('lostpointercapture', releasePointer);
+    });
+
+    // Physical key codes identify the number pad even with Num Lock off.
+    window.addEventListener('keydown', (event) => {
+      const box = boxesByCode.get(event.code);
+      if (!box || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      heldKeys.add(event.code);
+      updateBox(box);
+    });
+
+    window.addEventListener('keyup', (event) => {
+      const box = boxesByCode.get(event.code);
+      if (!box) return;
+      event.preventDefault();
+      heldKeys.delete(event.code);
+      updateBox(box);
+    });
+
+    // Switching away must not leave a box stuck on after a missed release.
+    function clearHeldInputs() {
+      heldKeys.clear();
+      heldPointers.clear();
+      boxes.forEach(updateBox);
+    }
+
+    window.addEventListener('blur', clearHeldInputs);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearHeldInputs();
+    });
+
+    const spinner = document.getElementById('spinner');
+    let rotation = 0;
+    let speed = 0; // Degrees per millisecond, positive clockwise.
+    let dragPointer = null;
+    let previousAngle = 0;
+    let previousMoveTime = 0;
+    let previousFrameTime = null;
+
+    function pointerAngle(event) {
+      const bounds = spinner.getBoundingClientRect();
+      return Math.atan2(
+        event.clientY - (bounds.top + bounds.height / 2),
+        event.clientX - (bounds.left + bounds.width / 2)
+      ) * 180 / Math.PI;
+    }
+
+    function paintSpinner() {
+      spinner.style.transform = 'rotate(' + rotation + 'deg)';
+    }
+
+    spinner.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || dragPointer !== null) return;
+      spinner.setPointerCapture(event.pointerId);
+      dragPointer = event.pointerId;
+      speed = 0;
+      previousAngle = pointerAngle(event);
+      previousMoveTime = performance.now();
+      spinner.classList.add('dragging');
+    });
+
+    spinner.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== dragPointer) return;
+      const angle = pointerAngle(event);
+      // Wrap the difference so crossing the angle boundary stays smooth.
+      const difference = ((angle - previousAngle + 540) % 360) - 180;
+      const now = performance.now();
+      if (Math.abs(difference) < 0.01) return;
+      const elapsed = Math.max(now - previousMoveTime, 1);
+      rotation += difference;
+      speed = Math.max(-2, Math.min(2, difference / elapsed));
+      previousAngle = angle;
+      previousMoveTime = now;
+      paintSpinner();
+    });
+
+    function endDrag(event) {
+      if (event.pointerId !== dragPointer) return;
+      // A pause before release means the user has stopped the spinner.
+      if (event.type !== 'pointerup' || performance.now() - previousMoveTime > 120) speed = 0;
+      dragPointer = null;
+      spinner.classList.remove('dragging');
+    }
+
+    spinner.addEventListener('pointerup', endDrag);
+    spinner.addEventListener('pointercancel', endDrag);
+    spinner.addEventListener('lostpointercapture', endDrag);
+
+    function stopSpinner() {
+      dragPointer = null;
+      speed = 0;
+      previousFrameTime = null;
+      spinner.classList.remove('dragging');
+    }
+    document.getElementById('spin-button').addEventListener('click', () => {
+      stopSpinner();
+      speed = 1.2;
+    });
+    document.getElementById('stop-button').addEventListener('click', stopSpinner);
+    window.addEventListener('blur', stopSpinner);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopSpinner();
+    });
+
+    function animateSpinner(now) {
+      const elapsed = previousFrameTime === null ? 0 : Math.min(now - previousFrameTime, 50);
+      previousFrameTime = now;
+      if (dragPointer === null && speed !== 0) {
+        rotation = (rotation + speed * elapsed) % 360;
+        // Time-based friction gives a similar slowdown at different frame rates.
+        speed *= Math.exp(-elapsed / 1400);
+        if (Math.abs(speed) < 0.005) speed = 0;
+        paintSpinner();
+      }
+      requestAnimationFrame(animateSpinner);
+    }
+    requestAnimationFrame(animateSpinner);
+  </script>
+</body>
+</html>
